@@ -48,6 +48,10 @@ jobs:
 
       - name: Package
         run: |
+          if grep -aqi 'vcruntime140' target/release/tinysub.exe; then
+            echo "::error::tinysub.exe needs the Visual C++ runtime"
+            exit 1
+          fi
           mkdir TinySub
           cp target/release/tinysub.exe target/release/libmpv-2.dll ffmpeg/ffmpeg.exe README.md LICENSE TinySub
           cp ffmpeg/LICENSE.txt TinySub/LICENSE-FFmpeg.txt
