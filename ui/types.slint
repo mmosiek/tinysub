@@ -1,0 +1,91 @@
+// Times are in milliseconds.
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct Subtitle {
+    start: int,
+    end: int,
+    text: string,
+}
+
+// Choices from a list are stored as their index.
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+@rust-attr(serde(default = "crate::storage::default_settings"))
+export struct Settings {
+    language: int,
+    // 0 is automatic.
+    threads: int,
+    words: string,
+    line-width: int,
+    caption-size: int,
+    theme: int,
+    gpu-video: bool,
+    backup: bool,
+    confirm-close: bool,
+    volume: float,
+    speech-text: string,
+    // The key of a Piper voice.
+    voice: string,
+    speaker: int,
+    speech-speed: float,
+    speech-pause: float,
+}
+
+export global Format {
+    pure callback time(int) -> string;
+}
+
+export enum ModelState { missing, downloading, installed }
+
+export struct ModelEntry {
+    id: string,
+    title: string,
+    details: string,
+    state: ModelState,
+    progress: float,
+    has-sample: bool,
+}
+
+// The list under Settings, Models.
+export global Models {
+    in property <[ModelEntry]> entries;
+    in property <string> summary;
+    in property <string> message;
+    // Piper voices instead of tinyasr languages.
+    in-out property <bool> voices;
+    in-out property <string> filter;
+    in-out property <bool> only-installed;
+    callback refresh;
+    callback download(string);
+    callback cancel(string);
+    callback delete(string);
+    callback play-sample(string);
+    callback open-folder;
+}
+
+export global Speech {
+    in-out property <bool> open;
+    // Speak the subtitles at their times instead of the text.
+    in-out property <bool> from-subtitles;
+    in property <[string]> voices;
+    in property <int> voice-index: -1;
+    in property <int> speakers: 1;
+    in property <bool> generating;
+    in property <float> progress;
+    in property <string> status;
+    in property <bool> ready;
+    // The subtitle being spoken.
+    in property <int> active: -1;
+    in property <bool> playing;
+    in-out property <float> position;
+    in property <float> duration;
+    callback opened;
+    callback select-voice(int);
+    callback open-text;
+    callback copy-subtitles;
+    callback generate;
+    callback cancel;
+    callback toggle-play;
+    callback seek(float);
+    callback seek-subtitle(int);
+    callback save(string);
+    callback close;
+}

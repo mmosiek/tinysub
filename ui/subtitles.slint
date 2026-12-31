@@ -1,0 +1,182 @@
+import { Button, LineEdit, ListView, Palette, TextEdit } from "std-widgets.slint";
+import { Format, Subtitle } from "types.slint";
+
+component SubtitleRow inherits Rectangle {
+    in property <Subtitle> subtitle;
+    in property <bool> active;
+    callback clicked;
+    callback edit;
+
+    accessible-role: list-item;
+    accessible-label: subtitle.text;
+    accessible-item-selected: active;
+    accessible-action-default => { root.clicked(); }
+
+    background: active ? Palette.accent-background.transparentize(80%) : area.has-hover ? Palette.alternate-background : transparent;
+    border-radius: 4px;
+
+    Rectangle {
+        x: 0;
+        width: 3px;
+        height: parent.height - 12px;
+        border-radius: 2px;
+        background: root.active ? Palette.accent-background : transparent;
+    }
+
+    area := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.edit(); }
+    }
+
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        spacing: 8px;
+
+        VerticalLayout {
+            spacing: 2px;
+            horizontal-stretch: 1;
+
+            Text {
+                text: Format.time(root.subtitle.start) + " – " + Format.time(root.subtitle.end);
+                font-size: 11px;
+                opacity: 0.7;
+            }
+
+            Text {
+                text: root.subtitle.text;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Edit";
+                clicked => { root.edit(); }
+            }
+        }
+    }
+}
+
+component SubtitleEditor inherits Rectangle {
+    in property <Subtitle> subtitle;
+    callback save(string, string, string);
+    callback cancel;
+
+    background: Palette.alternate-background;
+    border-radius: 4px;
+    init => { text-input.focus(); }
+
+    function submit() {
+        root.save(start-input.text, end-input.text, text-input.text);
+    }
+
+    FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.submit();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                start-input := LineEdit {
+                    accessible-label: "Start";
+                    text: Format.time(root.subtitle.start);
+                }
+
+                end-input := LineEdit {
+                    accessible-label: "End";
+                    text: Format.time(root.subtitle.end);
+                }
+            }
+
+            text-input := TextEdit {
+                accessible-label: "Text";
+                height: 76px;
+                text: root.subtitle.text;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+                Button {
+                    text: "Cancel";
+                    clicked => { root.cancel(); }
+                }
+
+                Button {
+                    text: "Save";
+                    primary: true;
+                    clicked => { root.submit(); }
+                }
+            }
+        }
+    }
+}
+
+// The list on both screens. It follows the active subtitle.
+export component SubtitleList inherits Rectangle {
+    in property <[Subtitle]> subtitles;
+    in property <int> active: -1;
+    in property <int> editing: -1;
+    in property <string> placeholder;
+    callback picked(int);
+    callback edit(int);
+    callback save(int, string, string, string);
+    callback cancel-edit;
+
+    border-color: Palette.border;
+    border-width: 1px;
+    border-radius: 4px;
+
+    changed active => {
+        if (active >= 0 && editing < 0) {
+            list.ensure-row-visible(active, ScrollBehavior.smooth);
+        }
+    }
+
+    if root.subtitles.length == 0: Text {
+        width: parent.width - 40px;
+        text: root.placeholder;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        opacity: 0.6;
+    }
+
+    list := ListView {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+
+        for subtitle[index] in root.subtitles: VerticalLayout {
+            padding-right: 14px;
+            padding-bottom: 2px;
+
+            if root.editing != index: SubtitleRow {
+                subtitle: subtitle;
+                active: root.active == index;
+                clicked => { root.picked(index); }
+                edit => { root.edit(index); }
+            }
+
+            if root.editing == index: SubtitleEditor {
+                subtitle: subtitle;
+                save(start, end, text) => { root.save(index, start, end, text); }
+                cancel => { root.cancel-edit(); }
+            }
+        }
+    }
+}

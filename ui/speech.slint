@@ -1,0 +1,276 @@
+import { Button, ComboBox, Palette, ProgressIndicator, Slider, SpinBox, TextEdit } from "std-widgets.slint";
+import { Format, Settings, Speech, Subtitle } from "types.slint";
+import { Heading, Note } from "settings.slint";
+import { SubtitleList } from "subtitles.slint";
+
+component Label inherits Text {
+    font-weight: 600;
+}
+
+export component SpeechView inherits Rectangle {
+    in-out property <Settings> settings;
+    in property <[Subtitle]> subtitles;
+    in property <int> editing;
+    callback edit-subtitle(int);
+    callback save-subtitle(int, string, string, string);
+    callback cancel-edit;
+    callback open-settings;
+    callback open-voices;
+
+    property <bool> has-text: Speech.from-subtitles ? subtitles.length > 0 : settings.speech-text != "";
+
+    background: Palette.background;
+
+    // Keeps clicks away from the window below.
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Button {
+                text: "Back to Subtitles";
+                clicked => { Speech.close(); }
+            }
+
+            Heading {
+                text: "Text to Speech";
+                horizontal-stretch: 1;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Button {
+                text: "Settings";
+                clicked => { root.open-settings(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Button {
+                        text: "Speak a Text";
+                        primary: !Speech.from-subtitles;
+                        enabled: !Speech.generating;
+                        clicked => { Speech.from-subtitles = false; }
+                    }
+
+                    Button {
+                        text: "Speak the Subtitles";
+                        primary: Speech.from-subtitles;
+                        enabled: !Speech.generating;
+                        clicked => { Speech.from-subtitles = true; }
+                    }
+
+                    Rectangle { }
+
+                    if !Speech.from-subtitles: Button {
+                        text: "Open Text File";
+                        clicked => { Speech.open-text(); }
+                    }
+
+                    if !Speech.from-subtitles: Button {
+                        text: "Copy Subtitles Here";
+                        enabled: root.subtitles.length > 0;
+                        clicked => { Speech.copy-subtitles(); }
+                    }
+                }
+
+                if !Speech.from-subtitles: TextEdit {
+                    accessible-label: "Text to speak";
+                    placeholder-text: "Write or paste a text here.";
+                    vertical-stretch: 1;
+                    font-size: 15px;
+                    text <=> root.settings.speech-text;
+                    init => { self.focus(); }
+                }
+
+                if Speech.from-subtitles: keys := FocusScope {
+                    vertical-stretch: 1;
+                    init => { self.focus(); }
+                    key-pressed(event) => {
+                        if (!Speech.ready) {
+                            return reject;
+                        }
+                        if (event.text == " ") {
+                            Speech.toggle-play();
+                            return accept;
+                        }
+                        if (event.text == Key.LeftArrow) {
+                            Speech.seek(max(Speech.position - 5000, 0));
+                            return accept;
+                        }
+                        if (event.text == Key.RightArrow) {
+                            Speech.seek(Speech.position + 5000);
+                            return accept;
+                        }
+                        reject
+                    }
+
+                    SubtitleList {
+                        width: 100%;
+                        height: 100%;
+                        subtitles: root.subtitles;
+                        active: Speech.active;
+                        editing: root.editing;
+                        placeholder: "There are no subtitles yet. Generate them first, or open an SRT or VTT file.";
+                        picked(index) => {
+                            keys.focus();
+                            Speech.seek-subtitle(index);
+                        }
+                        edit(index) => { root.edit-subtitle(index); }
+                        save(index, start, end, text) => { root.save-subtitle(index, start, end, text); }
+                        cancel-edit => { root.cancel-edit(); }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                width: 280px;
+                spacing: 8px;
+                alignment: start;
+
+                Label { text: "Voice"; }
+
+                ComboBox {
+                    accessible-label: "Voice";
+                    model: Speech.voices;
+                    current-index: Speech.voice-index;
+                    enabled: Speech.voices.length > 0 && !Speech.generating;
+                    selected => { Speech.select-voice(self.current-index); }
+                }
+
+                Button {
+                    text: "Get Voices";
+                    primary: Speech.voices.length == 0;
+                    clicked => { root.open-voices(); }
+                }
+
+                if Speech.speakers > 1: Label { text: "Speaker, 1 to " + Speech.speakers; }
+
+                if Speech.speakers > 1: SpinBox {
+                    accessible-label: "Speaker";
+                    minimum: 1;
+                    maximum: Speech.speakers;
+                    value <=> root.settings.speaker;
+                }
+
+                Label { text: "Speed: " + round(root.settings.speech-speed * 100) + "%"; }
+
+                Slider {
+                    accessible-label: "Speech speed";
+                    minimum: 0.5;
+                    maximum: 2;
+                    step: 0.05;
+                    value <=> root.settings.speech-speed;
+                }
+
+                if !Speech.from-subtitles: Label {
+                    text: "Pause after a sentence: " + round(root.settings.speech-pause * 10) / 10 + " s";
+                }
+
+                if !Speech.from-subtitles: Slider {
+                    accessible-label: "Pause after a sentence";
+                    maximum: 2;
+                    step: 0.1;
+                    value <=> root.settings.speech-pause;
+                }
+
+                Button {
+                    text: Speech.generating ? "Cancel" : "Generate Speech";
+                    primary: !Speech.generating && Speech.voices.length > 0;
+                    enabled: Speech.generating || (root.has-text && Speech.voices.length > 0);
+                    clicked => {
+                        if (Speech.generating) {
+                            Speech.cancel();
+                        } else {
+                            Speech.generate();
+                        }
+                    }
+                }
+
+                if Speech.voices.length == 0: Note { text: "Download a voice to begin. After that, everything works offline."; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            Button {
+                width: 70px;
+                text: Speech.playing ? "Pause" : "Play";
+                enabled: Speech.ready;
+                clicked => { Speech.toggle-play(); }
+            }
+
+            Slider {
+                accessible-label: "Speech position";
+                horizontal-stretch: 1;
+                enabled: Speech.ready;
+                maximum: max(Speech.duration, 1);
+                value <=> Speech.position;
+                changed(value) => { Speech.seek(value); }
+            }
+
+            Text {
+                text: Format.time(Speech.position) + " / " + Format.time(Speech.duration);
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "Volume";
+                vertical-alignment: center;
+            }
+
+            Slider {
+                width: 110px;
+                accessible-label: "Speech volume";
+                maximum: 100;
+                value <=> root.settings.volume;
+            }
+
+            Button {
+                text: "Save MP3";
+                enabled: Speech.ready;
+                clicked => { Speech.save("mp3"); }
+            }
+
+            Button {
+                text: "Save WAV";
+                enabled: Speech.ready;
+                clicked => { Speech.save("wav"); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            Text {
+                text: Speech.status;
+                overflow: elide;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+
+            if Speech.generating: VerticalLayout {
+                alignment: center;
+                ProgressIndicator {
+                    width: 240px;
+                    progress: Speech.progress;
+                }
+            }
+        }
+    }
+}

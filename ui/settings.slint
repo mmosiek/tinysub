@@ -1,0 +1,320 @@
+import { Button, CheckBox, ComboBox, LineEdit, ListView, Palette, ProgressIndicator, SpinBox, TabWidget } from "std-widgets.slint";
+import { ModelEntry, Models, ModelState, Settings } from "types.slint";
+
+export component Heading inherits Text {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+export component Note inherits Text {
+    font-size: 11px;
+    opacity: 0.7;
+    wrap: word-wrap;
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+
+    Text {
+        width: 190px;
+        text: root.label;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+component GeneralPage inherits VerticalLayout {
+    in-out property <Settings> settings;
+    in property <[string]> thread-choices;
+
+    padding: 16px;
+    spacing: 8px;
+    alignment: start;
+
+    Heading { text: "Speech recognition"; }
+
+    SettingRow {
+        label: "Runs on";
+        Text {
+            text: "Processor (CPU)";
+            horizontal-stretch: 1;
+        }
+    }
+
+    SettingRow {
+        label: "Processor threads";
+        ComboBox {
+            accessible-label: "Processor threads";
+            model: root.thread-choices;
+            current-index <=> root.settings.threads;
+        }
+    }
+
+    SettingRow {
+        label: "Names and rare words";
+        LineEdit {
+            accessible-label: "Names and rare words";
+            placeholder-text: "Separated by commas";
+            text <=> root.settings.words;
+        }
+    }
+
+    Note { text: "tinyasr, the recognition engine, cannot use a graphics card. Changes apply to the next generation."; }
+
+    Heading { text: "Subtitles"; }
+
+    SettingRow {
+        label: "Characters per line";
+        SpinBox {
+            accessible-label: "Characters per line";
+            minimum: 20;
+            maximum: 80;
+            value <=> root.settings.line-width;
+        }
+    }
+
+    SettingRow {
+        label: "Size on the video";
+        ComboBox {
+            accessible-label: "Size on the video";
+            model: ["Hidden", "Small", "Medium", "Large"];
+            current-index <=> root.settings.caption-size;
+        }
+    }
+
+    Heading { text: "Application"; }
+
+    SettingRow {
+        label: "Theme";
+        ComboBox {
+            accessible-label: "Theme";
+            model: ["Same as the system", "Light", "Dark"];
+            current-index <=> root.settings.theme;
+        }
+    }
+
+    CheckBox {
+        text: "Decode video on the graphics card (GPU)";
+        checked <=> root.settings.gpu-video;
+    }
+
+    CheckBox {
+        text: "Back up subtitles and offer to restore them after an unexpected exit";
+        checked <=> root.settings.backup;
+    }
+
+    CheckBox {
+        text: "Ask before closing when subtitles have not been exported";
+        checked <=> root.settings.confirm-close;
+    }
+}
+
+component ModelRow inherits HorizontalLayout {
+    in property <ModelEntry> model;
+
+    padding: 6px;
+    padding-right: 14px;
+    spacing: 8px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.model.title;
+            wrap: word-wrap;
+        }
+
+        Note { text: root.model.details; }
+    }
+
+    VerticalLayout {
+        alignment: center;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            if root.model.has-sample: Button {
+                text: "Listen";
+                accessible-label: "Listen to " + root.model.title;
+                clicked => { Models.play-sample(root.model.id); }
+            }
+
+            if root.model.state == ModelState.downloading: VerticalLayout {
+                alignment: center;
+                ProgressIndicator {
+                    width: 90px;
+                    progress: root.model.progress;
+                }
+            }
+
+            if root.model.state == ModelState.downloading: Button {
+                text: "Cancel";
+                accessible-label: "Cancel " + root.model.title;
+                clicked => { Models.cancel(root.model.id); }
+            }
+
+            if root.model.state == ModelState.missing: Button {
+                text: "Download";
+                accessible-label: "Download " + root.model.title;
+                clicked => { Models.download(root.model.id); }
+            }
+
+            if root.model.state == ModelState.installed: Button {
+                text: "Delete";
+                accessible-label: "Delete " + root.model.title;
+                clicked => { Models.delete(root.model.id); }
+            }
+        }
+    }
+}
+
+component ModelsPage inherits VerticalLayout {
+    padding: 16px;
+    spacing: 10px;
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Button {
+            text: "Speech recognition";
+            primary: !Models.voices;
+            clicked => {
+                Models.voices = false;
+                Models.refresh();
+            }
+        }
+
+        Button {
+            text: "Voices";
+            primary: Models.voices;
+            clicked => {
+                Models.voices = true;
+                Models.refresh();
+            }
+        }
+
+        LineEdit {
+            accessible-label: "Search";
+            placeholder-text: "Search a language";
+            text <=> Models.filter;
+            edited => { Models.refresh(); }
+        }
+
+        CheckBox {
+            text: "Only installed";
+            checked <=> Models.only-installed;
+            toggled => { Models.refresh(); }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        border-color: Palette.border;
+        border-width: 1px;
+        border-radius: 4px;
+
+        if Models.entries.length == 0: Text {
+            text: "Nothing found.";
+            opacity: 0.6;
+        }
+
+        ListView {
+            x: 4px;
+            y: 4px;
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+
+            for model in Models.entries: ModelRow {
+                model: model;
+            }
+        }
+    }
+
+    Note {
+        text: Models.voices ? "Voices are made by many people, each with its own license. It is saved next to the voice. “Listen” plays a sample from huggingface.co."
+            : "Each file covers the languages in its name. Downloads come from the tinyasr repository.";
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Text {
+            text: Models.message != "" ? Models.message : Models.summary;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Button {
+            text: "Open Folder";
+            clicked => { Models.open-folder(); }
+        }
+    }
+}
+
+export component SettingsDialog inherits Rectangle {
+    in-out property <Settings> settings;
+    in-out property <int> page;
+    in property <[string]> thread-choices;
+    callback closed;
+
+    background: #00000080;
+
+    // Keeps clicks away from the window below.
+    TouchArea { }
+
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.closed();
+            }
+            accept
+        }
+
+        Rectangle {
+            width: 700px;
+            height: 560px;
+            background: Palette.background;
+            border-color: Palette.border;
+            border-width: 1px;
+            border-radius: 8px;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                TabWidget {
+                    vertical-stretch: 1;
+                    current-index <=> root.page;
+
+                    Tab {
+                        title: "General";
+                        GeneralPage {
+                            settings <=> root.settings;
+                            thread-choices: root.thread-choices;
+                        }
+                    }
+
+                    Tab {
+                        title: "Models";
+                        ModelsPage { }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    Button {
+                        text: "Done";
+                        primary: true;
+                        clicked => { root.closed(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,55 @@
+[package]
+name = "tinysub"
+version = "0.1.0"
+edition = "2024"
+description = "Generate subtitles from video and audio files, entirely on your own computer"
+authors = ["mmosiek"]
+license = "GPL-3.0-only"
+repository = "https://github.com/mmosiek/tinysub"
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+flate2 = "1"
+glow = "0.18"
+libmpv2 = "7"
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+# The feature that reports dropped files may change between minor versions.
+slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "accessibility", "raw-window-handle-06", "serde", "unstable-winit-030"] }
+tempfile = "3"
+tinyasr = { path = "vendor/tinyasr" }
+ureq = "3"
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(windows))'.dependencies]
+tar = "0.4"
+
+[build-dependencies]
+slint-build = "1.19"
+
+# Speech recognition is unusably slow without optimizations.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[package.metadata.deb]
+maintainer = "mmosiek"
+section = "video"
+depends = "$auto, ffmpeg, libmpv2, libgl1, libegl1, libxkbcommon0, libwayland-client0, xdg-desktop-portal"
+assets = [
+    ["target/release/tinysub", "usr/bin/", "755"],
+    ["assets/tinysub.desktop", "usr/share/applications/", "644"],
+    ["assets/tinysub.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["README.md", "usr/share/doc/tinysub/", "644"],
+]
+
+[workspace]
+exclude = ["vendor"]

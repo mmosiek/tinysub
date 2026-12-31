@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TinySub
+Comment=Generate subtitles from video and audio files
+Exec=tinysub %f
+Icon=tinysub
+Terminal=false
+Categories=AudioVideo;Audio;Video;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;audio/mpeg;audio/wav;audio/flac;audio/ogg;application/x-subrip;text/vtt;

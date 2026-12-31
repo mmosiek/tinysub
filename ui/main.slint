@@ -1,0 +1,448 @@
+import { Button, ComboBox, Palette, ProgressIndicator, Slider } from "std-widgets.slint";
+import { Format, Models, Settings, Speech, Subtitle } from "types.slint";
+import { SettingsDialog } from "settings.slint";
+import { SpeechView } from "speech.slint";
+import { SubtitleList } from "subtitles.slint";
+
+export { Format, Models, Settings, Speech, Subtitle }
+
+component Prompt inherits Rectangle {
+    in property <string> message;
+    in property <string> accept-text;
+    in property <string> reject-text;
+    callback answered(bool);
+
+    background: #00000080;
+
+    // Keeps clicks away from the window below.
+    TouchArea { }
+
+    Rectangle {
+        width: 420px;
+        height: content.preferred-height;
+        background: Palette.background;
+        border-color: Palette.border;
+        border-width: 1px;
+        border-radius: 8px;
+
+        content := VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+
+            Text {
+                text: root.message;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Button {
+                    text: root.reject-text;
+                    clicked => { root.answered(false); }
+                }
+
+                Button {
+                    text: root.accept-text;
+                    primary: true;
+                    clicked => { root.answered(true); }
+                }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <image> frame;
+    out property <length> video-width: video.width;
+    out property <length> video-height: video.height;
+
+    in property <bool> has-media;
+    in property <bool> has-picture;
+    in property <string> media-name;
+    in property <bool> playing;
+    in property <bool> muted;
+    in-out property <float> position;
+    in property <float> duration;
+
+    in property <[string]> languages;
+    in property <[Subtitle]> subtitles;
+    in property <int> active: -1;
+    in property <int> editing: -1;
+
+    in property <bool> generating;
+    in property <float> progress;
+    in property <string> status: "Open a video or audio file, or drop it here.";
+
+    in property <string> prompt-message;
+    in property <string> prompt-accept;
+    in property <string> prompt-reject;
+
+    in-out property <Settings> settings;
+    in property <[string]> thread-choices;
+    out property <bool> settings-open;
+    property <int> settings-page;
+
+    callback video-output-ready;
+    callback open-file;
+    callback toggle-play;
+    callback seek(float);
+    callback skip(float);
+    callback set-speed(string);
+    callback toggle-mute;
+    callback generate;
+    callback cancel-generation;
+    callback answer-prompt(bool);
+    callback add-subtitle;
+    callback edit-subtitle(int);
+    callback cancel-edit;
+    callback save-subtitle(int, string, string, string);
+    callback export(string);
+
+    title: "TinySub";
+    icon: @image-url("../assets/tinysub.svg");
+    preferred-width: 1120px;
+    preferred-height: 660px;
+    min-width: 1040px;
+    min-height: 600px;
+    default-font-size: 13px;
+
+    init => { apply-theme(); }
+    changed settings => { apply-theme(); }
+
+    property <bool> speech-open: Speech.open;
+    changed speech-open => {
+        if (speech-open) {
+            Speech.opened();
+        } else {
+            keys.focus();
+        }
+    }
+
+    function apply-theme() {
+        Palette.color-scheme = settings.theme == 1 ? ColorScheme.light
+            : settings.theme == 2 ? ColorScheme.dark
+            : ColorScheme.unknown;
+    }
+
+    function open-settings() {
+        Models.refresh();
+        settings-open = true;
+    }
+
+    function change-volume(change: float) {
+        settings.volume = clamp(settings.volume + change, 0, 100);
+    }
+
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (!root.has-media || Speech.open) {
+                return reject;
+            }
+            if (event.text == " ") {
+                root.toggle-play();
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.skip(-5000);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.skip(5000);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.change-volume(5);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.change-volume(-5);
+                return accept;
+            }
+            if (event.text == "m" || event.text == "M") {
+                root.toggle-mute();
+                return accept;
+            }
+            reject
+        }
+
+        // Hidden controls cannot be reached with the keyboard.
+        Rectangle {
+            visible: !Speech.open;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Button {
+                        text: "Open File";
+                        primary: !root.has-media;
+                        clicked => { root.open-file(); }
+                    }
+
+                    ComboBox {
+                        width: 190px;
+                        model: root.languages;
+                        current-index <=> root.settings.language;
+                        enabled: !root.generating;
+                    }
+
+                    Button {
+                        text: root.generating ? "Cancel" : "Generate Subtitles";
+                        primary: root.has-media && !root.generating && root.subtitles.length == 0;
+                        enabled: root.has-media;
+                        clicked => {
+                            if (root.generating) {
+                                root.cancel-generation();
+                            } else {
+                                root.generate();
+                            }
+                        }
+                    }
+
+                    Rectangle { }
+
+                    Button {
+                        text: "Export SRT";
+                        enabled: root.subtitles.length > 0 && !root.generating;
+                        clicked => { root.export("srt"); }
+                    }
+
+                    Button {
+                        text: "Export VTT";
+                        enabled: root.subtitles.length > 0 && !root.generating;
+                        clicked => { root.export("vtt"); }
+                    }
+
+                    Button {
+                        text: "Export TXT";
+                        enabled: root.subtitles.length > 0 && !root.generating;
+                        clicked => { root.export("txt"); }
+                    }
+
+                    Button {
+                        text: "Text to Speech";
+                        clicked => { Speech.open = true; }
+                    }
+
+                    Button {
+                        text: "Settings";
+                        clicked => { root.open-settings(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 8px;
+                        horizontal-stretch: 1;
+
+                        Rectangle {
+                            background: black;
+                            vertical-stretch: 1;
+                            clip: true;
+
+                            video := Image {
+                                width: 100%;
+                                height: 100%;
+                                image-fit: fill;
+                                source: root.frame;
+                                visible: root.has-media;
+                            }
+
+                            TouchArea {
+                                enabled: root.has-media;
+                                clicked => {
+                                    keys.focus();
+                                    root.toggle-play();
+                                }
+                            }
+
+                            if root.has-media && !root.has-picture: Text {
+                                width: parent.width - 40px;
+                                text: root.media-name;
+                                color: white;
+                                opacity: 0.7;
+                                font-size: 18px;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if root.active >= 0 && root.settings.caption-size > 0: VerticalLayout {
+                                alignment: end;
+                                padding: 16px;
+
+                                HorizontalLayout {
+                                    alignment: center;
+
+                                    Rectangle {
+                                        background: #000000b0;
+                                        border-radius: 4px;
+
+                                        HorizontalLayout {
+                                            padding: 6px;
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+
+                                            Text {
+                                                text: root.subtitles[root.active].text;
+                                                color: white;
+                                                font-size: root.settings.caption-size == 1 ? 14px : root.settings.caption-size == 2 ? 18px : 26px;
+                                                wrap: word-wrap;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Slider {
+                            accessible-label: "Position";
+                            enabled: root.has-media;
+                            maximum: max(root.duration, 1);
+                            value <=> root.position;
+                            changed(value) => { root.seek(value); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+
+                            Button {
+                                width: 70px;
+                                text: root.playing ? "Pause" : "Play";
+                                enabled: root.has-media;
+                                clicked => { root.toggle-play(); }
+                            }
+
+                            Text {
+                                text: Format.time(root.position) + " / " + Format.time(root.duration);
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            Button {
+                                accessible-label: root.muted ? "Unmute" : "Mute";
+                                icon: root.muted ? @image-url("muted.svg") : @image-url("volume.svg");
+                                colorize-icon: true;
+                                clicked => { root.toggle-mute(); }
+                            }
+
+                            Slider {
+                                width: 110px;
+                                accessible-label: "Volume";
+                                maximum: 100;
+                                value <=> root.settings.volume;
+                                changed => {
+                                    if (root.muted) {
+                                        root.toggle-mute();
+                                    }
+                                }
+                            }
+
+                            ComboBox {
+                                width: 85px;
+                                accessible-label: "Speed";
+                                model: ["0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"];
+                                current-index: 2;
+                                enabled: root.has-media;
+                                selected(speed) => { root.set-speed(speed); }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        width: 380px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            Text {
+                                text: root.subtitles.length == 1 ? "1 subtitle" : root.subtitles.length + " subtitles";
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            Button {
+                                text: "Add Subtitle";
+                                enabled: root.has-media && !root.generating;
+                                clicked => { root.add-subtitle(); }
+                            }
+                        }
+
+                        SubtitleList {
+                            vertical-stretch: 1;
+                            subtitles: root.subtitles;
+                            active: root.active;
+                            editing: Speech.open ? -1 : root.editing;
+                            placeholder: root.generating ? "Subtitles will appear here." : "No subtitles yet.";
+                            picked(index) => {
+                                keys.focus();
+                                root.seek(root.subtitles[index].start);
+                            }
+                            edit(index) => { root.edit-subtitle(index); }
+                            save(index, start, end, text) => { root.save-subtitle(index, start, end, text); }
+                            cancel-edit => { root.cancel-edit(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    Text {
+                        text: root.status;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    if root.generating: VerticalLayout {
+                        alignment: center;
+                        ProgressIndicator {
+                            width: 240px;
+                            progress: root.progress;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if Speech.open: SpeechView {
+        settings <=> root.settings;
+        subtitles: root.subtitles;
+        editing: root.editing;
+        edit-subtitle(index) => { root.edit-subtitle(index); }
+        save-subtitle(index, start, end, text) => { root.save-subtitle(index, start, end, text); }
+        cancel-edit => { root.cancel-edit(); }
+        open-settings => { root.open-settings(); }
+        open-voices => {
+            Models.voices = true;
+            root.settings-page = 1;
+            root.open-settings();
+        }
+    }
+
+    if root.settings-open: SettingsDialog {
+        settings <=> root.settings;
+        page <=> root.settings-page;
+        thread-choices: root.thread-choices;
+        closed => {
+            root.settings-open = false;
+            keys.focus();
+        }
+    }
+
+    if root.prompt-message != "": Prompt {
+        message: root.prompt-message;
+        accept-text: root.prompt-accept;
+        reject-text: root.prompt-reject;
+        answered(accepted) => { root.answer-prompt(accepted); }
+    }
+}
