@@ -40,16 +40,5 @@ opt-level = 3
 lto = "thin"
 strip = true
 
-[package.metadata.deb]
-maintainer = "mmosiek"
-section = "video"
-depends = "$auto, ffmpeg, libmpv2, libgl1, libegl1, libxkbcommon0, libwayland-client0, xdg-desktop-portal"
-assets = [
-    ["target/release/tinysub", "usr/bin/", "755"],
-    ["assets/tinysub.desktop", "usr/share/applications/", "644"],
-    ["assets/tinysub.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
-    ["README.md", "usr/share/doc/tinysub/", "644"],
-]
-
 [workspace]
 exclude = ["vendor"]

@@ -1,0 +1,5 @@
+#!/bin/sh
+here="$(dirname "$(readlink -f "$0")")"
+# For the FFmpeg that comes with TinySub.
+export PATH="$here/usr/bin:$PATH"
+exec "$here/usr/bin/tinysub" "$@"

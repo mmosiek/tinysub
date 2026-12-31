@@ -14,6 +14,10 @@ env:
   MPV_SHA256: 9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
   FFMPEG: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip
   FFMPEG_SHA256: 9eed0a1d7afe36f2ecb44c03104a545c62ef87cc017f7d862ea18bffe0204a14
+  LINUXDEPLOY: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+  LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+  RUNTIME: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+  RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 
 defaults:
   run:
@@ -64,8 +68,13 @@ jobs:
       - name: Get libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libfontconfig-dev libmpv-dev ffmpeg xvfb libgl1-mesa-dri
-          cargo install cargo-deb --version 3.8.0 --locked
+          sudo apt-get install -y pkg-config libfontconfig-dev libmpv-dev ffmpeg \
+            libxkbcommon0 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libxrender1
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/linuxdeploy" "$LINUXDEPLOY"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/runtime" "$RUNTIME"
+          echo "$LINUXDEPLOY_SHA256 $RUNNER_TEMP/linuxdeploy" | sha256sum -c
+          echo "$RUNTIME_SHA256 $RUNNER_TEMP/runtime" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/linuxdeploy"
 
       - run: cargo build --release --locked
       - run: cargo test --release --locked
@@ -74,20 +83,54 @@ jobs:
         run: TINYSUB_DATA="$RUNNER_TEMP/tinysub" cargo test --release --locked -- --ignored
 
       - name: Package
-        run: cargo deb --no-build --output .
-
-      - name: Install the package and open the window
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          NO_STRIP: 1
+          LDAI_OUTPUT: tinysub-linux-x86_64.AppImage
         run: |
-          sudo apt-get install -y ./tinysub_*.deb
+          export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime"
+          # These are opened while running or missing on some systems, so linuxdeploy would leave them out.
+          libraries=()
+          for name in libxkbcommon.so.0 libxkbcommon-x11.so.0 libXcursor.so.1 libXi.so.6 libXrandr.so.2 \
+            libXrender.so.1 libjack.so.0 libpipewire-0.3.so.0; do
+            libraries+=(--library "/usr/lib/x86_64-linux-gnu/$name")
+          done
+          "$RUNNER_TEMP/linuxdeploy" --appdir "$RUNNER_TEMP/AppDir" --executable target/release/tinysub \
+            --executable /usr/bin/ffmpeg "${libraries[@]}" --desktop-file assets/tinysub.desktop \
+            --icon-file assets/tinysub.svg --custom-apprun assets/AppRun --output appimage
+
+      - name: Open the window on Ubuntu and Fedora
+        run: |
+          cat > "$RUNNER_TEMP/open.sh" <<'END'
+          export APPIMAGE_EXTRACT_AND_RUN=1 TINYSUB_DATA=/tmp/tinysub
           code=0
-          TINYSUB_DATA="$RUNNER_TEMP/window" xvfb-run -a timeout 15 tinysub || code=$?
+          xvfb-run -a timeout 20 /app/tinysub-linux-x86_64.AppImage > /tmp/log 2>&1 || code=$?
+          cat /tmp/log
           # 124 means that it was still running when the time was up.
-          test "$code" = 124
+          if [ "$code" != 124 ]; then
+            echo "::error::$1: exit code $code: $(tail -n 5 /tmp/log | tr '\n' ' ')"
+            exit 1
+          fi
+          cd /tmp && /app/tinysub-linux-x86_64.AppImage --appimage-extract > /dev/null
+          PATH=/tmp/squashfs-root/usr/bin ffmpeg -v error -f lavfi -i sine=d=1 -y /tmp/test.mp3 || {
+            echo "::error::$1: FFmpeg does not work"
+            exit 1
+          }
+          echo "::notice::$1: the window opens and FFmpeg works"
+          END
+          docker run --rm -v "$PWD:/app:ro" -v "$RUNNER_TEMP/open.sh:/open.sh:ro" ubuntu:24.04 bash -c '
+            apt-get update -qq && apt-get install -qq -y xvfb xauth libgl1 libegl1 libgl1-mesa-dri libfontconfig1 \
+              libharfbuzz0b libfribidi0 libasound2t64 libwayland-client0 libusb-1.0-0 fonts-dejavu-core > /dev/null &&
+            bash /open.sh Ubuntu'
+          docker run --rm -v "$PWD:/app:ro" -v "$RUNNER_TEMP/open.sh:/open.sh:ro" fedora:latest bash -c '
+            dnf install -q -y xorg-x11-server-Xvfb xauth mesa-dri-drivers mesa-libGL mesa-libEGL fontconfig \
+              harfbuzz fribidi alsa-lib libwayland-client libusb1 dejavu-sans-fonts > /dev/null &&
+            bash /open.sh Fedora'
 
       - uses: actions/upload-artifact@v7
         with:
           name: linux
-          path: tinysub_*.deb
+          path: tinysub-linux-x86_64.AppImage
           if-no-files-found: error
 
   release:

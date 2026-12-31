@@ -21,13 +21,15 @@ Get the latest version from the [Releases page](https://github.com/mmosiek/tinys
 **Windows 10 and 11:** download the `.zip`, unpack it and run `tinysub.exe`. Windows may warn you about an unknown
 publisher, because the program is not signed.
 
-**Ubuntu 24.04, Debian 13 and newer:** download the `.deb` and install it:
+**Linux:** download the `.AppImage`, make it executable and run it. It needs a distribution from 2024 or newer, such
+as Ubuntu 24.04, Debian 13 or Fedora 40.
 
 ```sh
-sudo apt install ./tinysub_*.deb
+chmod +x tinysub-linux-x86_64.AppImage
+./tinysub-linux-x86_64.AppImage
 ```
 
-On other Linux distributions, [build it yourself](BUILDING.md).
+You can also [build it yourself](BUILDING.md).
 
 ## How to use it
 
