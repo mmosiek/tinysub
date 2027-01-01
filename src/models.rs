@@ -14,6 +14,8 @@ use crate::storage::data_dir;
 /// Models from the same tinyasr commit as the sources in vendor/tinyasr.
 const TINYASR_URL: &str =
     "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models";
+/// The official Piper for macOS is broken, so the application brings its own.
+const PIPER_IS_BUNDLED: bool = cfg!(target_os = "macos");
 /// Later voices are made for the Python version of Piper, and the program below cannot load them.
 const VOICES_URL: &str =
     "https://huggingface.co/rhasspy/piper-voices/resolve/93a0678db921e427aa50af997e714d662d1fae69";
@@ -26,6 +28,8 @@ const PIPER: (&str, u64, &str) = (
     22_477_236,
     "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea",
 );
+#[cfg(target_os = "macos")]
+const PIPER: (&str, u64, &str) = ("", 0, "");
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const PIPER: (&str, u64, &str) = (
     "piper_linux_x86_64.tar.gz",
@@ -110,7 +114,8 @@ impl Model {
     }
 
     pub fn speech() -> Vec<Self> {
-        std::iter::once(Self::Piper).chain(VOICES.iter().map(Self::Voice)).collect()
+        let piper = (!PIPER_IS_BUNDLED).then_some(Self::Piper);
+        piper.into_iter().chain(VOICES.iter().map(Self::Voice)).collect()
     }
 
     pub fn find(id: &str) -> Option<Self> {
@@ -157,6 +162,12 @@ impl Model {
     }
 
     pub fn path(self) -> Result<PathBuf> {
+        if self == Self::Piper && PIPER_IS_BUNDLED {
+            let path = std::env::current_exe()?.with_file_name("../Resources/piper/piper");
+            if path.exists() {
+                return Ok(path);
+            }
+        }
         let file = match self {
             Self::SpeechDetection | Self::LanguageDetection => format!("models/{}", self.id()),
             Self::Recognition(file) => format!("models/{file}.tzf"),
@@ -317,6 +328,7 @@ fn download(
 }
 
 fn install_piper(progress: &mut dyn FnMut(usize) -> Result<()>) -> Result<()> {
+    ensure!(!PIPER_IS_BUNDLED, "Piper is missing in this build of the program. See BUILDING.md.");
     let data = data_dir()?;
     fs::create_dir_all(&data)?;
     let (archive, _, sha256) = PIPER;
@@ -347,7 +359,7 @@ mod tests {
     #[test]
     fn every_model_can_be_found() {
         let models = [Model::recognition(), Model::speech()].concat();
-        assert_eq!(models.len(), 2 + MODELS.len() + 1 + VOICES.len());
+        assert_eq!(models.len(), 2 + MODELS.len() + usize::from(!PIPER_IS_BUNDLED) + VOICES.len());
         assert!(models.iter().all(|model| Model::find(model.id()) == Some(*model) && model.download_size() > 0));
         assert!(LANGUAGES.iter().all(|(.., file)| MODELS.iter().any(|(model, _)| model == file)));
     }

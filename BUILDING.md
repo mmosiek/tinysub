@@ -24,6 +24,25 @@ cargo run --release
 
 On Fedora the packages are `gcc pkgconf fontconfig-devel mpv-devel ffmpeg`, on Arch `base-devel fontconfig mpv ffmpeg`.
 
+## macOS
+
+You need a Mac with Apple Silicon, the Xcode command line tools and [Homebrew](https://brew.sh):
+
+```sh
+brew install mpv ffmpeg
+cargo run --release
+```
+
+Text to speech also needs Piper, whose official downloads for macOS do not work. `macos/build-piper.sh` builds it into
+the folder `piper`. Move that folder to `~/Library/Application Support/tinysub`, or make the complete application, which
+contains it:
+
+```sh
+brew install cmake dylibbundler librsvg
+macos/build-piper.sh
+macos/package.sh
+```
+
 ## Tests
 
 `cargo test` runs the quick tests. One more test speaks a text, recognizes it again and compares the two. It downloads
@@ -34,12 +53,15 @@ TINYSUB_DATA=/tmp/tinysub cargo test --release -- --ignored
 ```
 
 `TINYSUB_DATA` also keeps the program itself away from your real settings, models and backups. Without it they are in
-`%LOCALAPPDATA%\tinysub` on Windows and `~/.local/share/tinysub` on Linux.
+`%LOCALAPPDATA%\tinysub` on Windows, `~/.local/share/tinysub` on Linux and `~/Library/Application Support/tinysub` on
+macOS.
 
 ## Releases
 
-Pushing a tag such as `v0.1.0` builds TinySub on GitHub for Windows and Linux and publishes both as a release. The
-version in `Cargo.toml` has to match the tag.
+Pushing a tag such as `v0.1.0` builds TinySub on GitHub for Windows, Linux and macOS and publishes the results as a
+release. The version in `Cargo.toml` has to match the tag.
+
+The Windows installer is made by [Inno Setup](https://jrsoftware.org/isinfo.php) from `windows/installer.iss`.
 
 ## Notes
 

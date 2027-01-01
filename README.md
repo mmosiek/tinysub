@@ -18,8 +18,13 @@ no cloud, no uploads.
 
 Get the latest version from the [Releases page](https://github.com/mmosiek/tinysub/releases/latest).
 
-**Windows 10 and 11:** download the `.zip`, unpack it and run `tinysub.exe`. Windows may warn you about an unknown
-publisher, because the program is not signed.
+**Windows 10 and 11:** download `tinysub-windows-x64-setup.exe` and run it. If you would rather not install anything,
+take the `.zip`, unpack it and run `tinysub.exe`. Windows may warn you about an unknown publisher, because the program
+is not signed: click **More info**, then **Run anyway**.
+
+**macOS 15 and newer, Apple Silicon only:** download the `.dmg`, open it and drag TinySub to Applications. The program
+is not notarized by Apple, so macOS blocks it the first time. Open **System Settings → Privacy & Security**, scroll down
+and click **Open Anyway**.
 
 **Linux:** download the `.AppImage`, make it executable and run it. It needs a distribution from 2024 or newer, such
 as Ubuntu 24.04, Debian 13 or Fedora 40.

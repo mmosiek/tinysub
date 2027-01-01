@@ -11,7 +11,7 @@ use tinyasr::{DEFAULT_BEAM, DEFAULT_CONTEXT_SCORE, Models, SAMPLE_RATE, Transcri
 use crate::languages::LANGUAGES;
 use crate::models::{self, Model};
 use crate::subtitles::group_words;
-use crate::{Subtitle, hidden_command};
+use crate::{Subtitle, ffmpeg};
 
 pub struct Job {
     pub media: PathBuf,
@@ -141,7 +141,7 @@ struct Audio {
 
 impl Audio {
     fn open(media: &Path, stream: i64) -> Result<Self> {
-        let mut command = hidden_command("ffmpeg");
+        let mut command = ffmpeg();
         command.args(["-nostdin", "-v", "quiet", "-i"]).arg(media);
         command.args(["-map", &format!("0:{stream}")]);
         // Fills gaps and a late start with silence, which keeps the timestamps right.

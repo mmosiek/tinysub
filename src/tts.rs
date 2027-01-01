@@ -7,7 +7,7 @@ use std::thread;
 
 use anyhow::{Context, Result, ensure};
 
-use crate::hidden_command;
+use crate::{ffmpeg, hidden_command};
 use crate::models::{Model, Voice};
 use crate::storage::data_dir;
 
@@ -214,7 +214,7 @@ pub fn save(speech: &Path, target: &Path) -> Result<()> {
         fs::copy(speech, target).with_context(|| format!("Could not save {}", target.display()))?;
         return Ok(());
     }
-    let mut command = hidden_command("ffmpeg");
+    let mut command = ffmpeg();
     command.args(["-nostdin", "-v", "quiet", "-y", "-i"]).arg(speech).args(["-q:a", "2"]).arg(target);
     let status = command.status().context("FFmpeg was not found. Install it and restart the application.")?;
     ensure!(status.success(), "Could not save {}", target.display());

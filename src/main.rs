@@ -11,6 +11,7 @@ mod tts;
 mod video;
 
 use std::cell::{Cell, RefCell};
+use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -73,7 +74,20 @@ struct App {
     speak_after_download: Cell<bool>,
 }
 
-fn main() -> Result<()> {
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("TinySub could not start: {error:#}");
+        // There is no console on Windows, where a missing graphics driver would otherwise go unexplained.
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("TinySub could not start")
+            .set_description(format!("{error:#}"))
+            .show();
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
     let ui = MainWindow::new()?;
     ui.global::<Format>().on_time(|milliseconds| subtitles::format_time(milliseconds).into());
 
@@ -152,6 +166,12 @@ fn hidden_command(program: impl AsRef<OsStr>) -> Command {
     #[cfg(not(windows))]
     let _ = &mut command;
     command
+}
+
+/// The copy next to the program, or else the installed one.
+fn ffmpeg() -> Command {
+    let bundled = std::env::current_exe().map(|exe| exe.with_file_name(format!("ffmpeg{EXE_SUFFIX}")));
+    hidden_command(bundled.ok().filter(|path| path.exists()).unwrap_or("ffmpeg".into()))
 }
 
 fn has_extension(path: &Path, extensions: &[&str]) -> bool {

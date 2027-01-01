@@ -199,7 +199,11 @@ impl App {
 fn open_folder() -> Result<()> {
     let folder = data_dir()?;
     std::fs::create_dir_all(&folder)?;
-    let program = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    let program = match std::env::consts::OS {
+        "windows" => "explorer",
+        "macos" => "open",
+        _ => "xdg-open",
+    };
     std::process::Command::new(program).arg(folder).spawn().context("The folder could not be opened.")?;
     Ok(())
 }
